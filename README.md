@@ -23,7 +23,7 @@ repository for `https://releases.jfrog.io/artifactory/jfrog-cli/`. Keep that URL
    - Provider Name: for example `github-actions-cli` (you will use it below)
    - Provider Type: GitHub
    - Provider URL: `https://token.actions.githubusercontent.com`
-   - Audience: leave the default, or match `oidc-audience` if you set one
+   - Audience: must equal the `oidc-audience` the workflow sends. The example workflow sends the repo variable `JF_OIDC_AUDIENCE`, or the provider name if that is not set. If you leave the Audience empty in JFrog, send an empty `oidc-audience`.
 3. **Identity mapping** on that integration, to say which workflows may sign in:
    - Priority: 1
    - Claims JSON, for example for one repository:

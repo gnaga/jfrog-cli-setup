@@ -30,6 +30,8 @@ jobs:
           jf-url: ${{ vars.JF_URL }}
           oidc-provider-name: ${{ vars.JF_OIDC_PROVIDER_NAME }}
           download-repository: ${{ vars.JF_CLI_REMOTE_REPO || 'jfrog-cli-remote' }}
+          # must equal the Audience field of the OIDC integration in JFrog
+          oidc-audience: ${{ vars.JF_OIDC_AUDIENCE || vars.JF_OIDC_PROVIDER_NAME }}
 
       - name: Use it
         run: |
