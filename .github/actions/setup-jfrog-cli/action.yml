@@ -1,0 +1,82 @@
+name: Setup JFrog CLI (releases.jfrog.io, then our Artifactory)
+description: >
+  Installs JFrog CLI from releases.jfrog.io. If that download fails, installs it from a remote
+  repository on our own JFrog instance instead, signing in with GitHub OIDC (no stored token).
+
+# The calling job needs:
+#   permissions:
+#     id-token: write     # lets the fallback ask GitHub for an OIDC identity token
+#     contents: read
+
+inputs:
+  version:
+    description: >
+      JFrog CLI version, X.Y.Z. Keep it a concrete version: the remote repository stores what it
+      downloads, and a floating "latest" would keep serving the first binary it cached.
+    required: false
+    default: "2.137.0"
+  jf-url:
+    description: URL of our JFrog platform, for example https://acme.jfrog.io. Used by the fallback only.
+    required: true
+  oidc-provider-name:
+    description: Provider name of the GitHub OIDC integration on our JFrog platform. Used by the fallback only.
+    required: true
+  download-repository:
+    description: >
+      Remote repository on our JFrog platform that proxies https://releases.jfrog.io/artifactory/jfrog-cli/
+      . Used by the fallback only.
+    required: false
+    default: jfrog-cli-remote
+  oidc-audience:
+    description: Audience of the OIDC token. Leave empty for the default (the GitHub owner's URL).
+    required: false
+    default: ""
+
+outputs:
+  source:
+    description: Where JFrog CLI came from, "releases.jfrog.io" or "artifactory".
+    value: ${{ steps.report.outputs.source }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install JFrog CLI from releases.jfrog.io
+      id: public
+      # A failure here is expected to be possible (releases.jfrog.io unreachable or blocked); the
+      # next step takes over. Without this the job would stop at the first error.
+      continue-on-error: true
+      uses: jfrog/setup-jfrog-cli@v4
+      with:
+        version: ${{ inputs.version }}
+
+    - name: releases.jfrog.io failed, installing JFrog CLI from our Artifactory (OIDC)
+      id: fallback
+      if: steps.public.outcome == 'failure'
+      uses: jfrog/setup-jfrog-cli@v4
+      env:
+        JF_URL: ${{ inputs.jf-url }}
+      with:
+        version: ${{ inputs.version }}
+        download-repository: ${{ inputs.download-repository }}
+        oidc-provider-name: ${{ inputs.oidc-provider-name }}
+        oidc-audience: ${{ inputs.oidc-audience }}
+
+    - name: Report where JFrog CLI came from
+      id: report
+      shell: bash
+      env:
+        PUBLIC_OUTCOME: ${{ steps.public.outcome }}
+      run: |
+        if [ "$PUBLIC_OUTCOME" = "success" ]; then
+          source="releases.jfrog.io"
+        else
+          source="artifactory"
+        fi
+        echo "source=$source" >> "$GITHUB_OUTPUT"
+        echo "JFrog CLI installed from: $source"
+        jf --version
+        {
+          echo "### JFrog CLI"
+          echo "- installed from: \`$source\`"
+          echo "- version: \`$(jf --version)\`"
+        } >> "$GITHUB_STEP_SUMMARY"

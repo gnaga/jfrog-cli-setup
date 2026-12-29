@@ -1,0 +1,37 @@
+name: JFrog CLI install check
+
+# Run it by hand (Actions tab, "Run workflow") to check the setup. It never runs on its own.
+on:
+  workflow_dispatch:
+    inputs:
+      force-fallback:
+        description: Pretend releases.jfrog.io is unreachable, to test the fallback to our Artifactory
+        type: boolean
+        default: false
+
+permissions:
+  id-token: write   # the fallback asks GitHub for an OIDC identity token
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Make releases.jfrog.io unreachable (test only)
+        if: ${{ inputs.force-fallback }}
+        run: echo "0.0.0.0 releases.jfrog.io" | sudo tee -a /etc/hosts
+
+      - name: Setup JFrog CLI
+        id: jfrog
+        uses: ./.github/actions/setup-jfrog-cli
+        with:
+          jf-url: ${{ vars.JF_URL }}
+          oidc-provider-name: ${{ vars.JF_OIDC_PROVIDER_NAME }}
+          download-repository: ${{ vars.JF_CLI_REMOTE_REPO || 'jfrog-cli-remote' }}
+
+      - name: Use it
+        run: |
+          echo "JFrog CLI came from: ${{ steps.jfrog.outputs.source }}"
+          jf --version
